@@ -5,3 +5,4 @@ anthropic==2.22.0
 tzdata==2026.6
 httpx==0.29.0
 pytest==9.2.0
+psutil==7.2.2

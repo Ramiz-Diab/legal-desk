@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legal Desk</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Legal Desk</h1>
+    <p>מה כתוב בהסכם התקף ומתי הפגישה הבאה, עם מקור לכל תשובה.</p>
+  </header>
+
+  <main>
+    <form id="form">
+      <fieldset class="scope">
+        <legend>היכן לחפש</legend>
+        <label><input type="radio" name="scope" value="case" checked> מסמכי התיק</label>
+        <label><input type="radio" name="scope" value="public"> מידע ציבורי</label>
+      </fieldset>
+
+      <div id="case-row">
+        <label for="case">תיק</label>
+        <select id="case"></select>
+      </div>
+
+      <label for="question">שאלה</label>
+      <textarea id="question" rows="3" maxlength="500" required></textarea>
+      <button type="submit" id="submit">שליחת השאלה</button>
+
+      <div class="examples">
+        <h2>שאלות לדוגמה</h2>
+        <ul id="examples"></ul>
+      </div>
+    </form>
+
+    <div id="status" role="status"></div>
+    <section id="result" hidden>
+      <h2 id="result-title" tabindex="-1"></h2>
+      <div id="notices"></div>
+      <div id="parts"></div>
+      <p id="mode"></p>
+      <h2>קטעים שנשלפו</h2>
+      <p id="retrieved-summary"></p>
+      <ol id="retrieved"></ol>
+    </section>
+  </main>
+
+  <footer>נתוני התיקים בדויים ומשמשים לתרגול בלבד. אין באמור ייעוץ משפטי.</footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>
