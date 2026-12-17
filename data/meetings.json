@@ -1,0 +1,7 @@
+{
+  "timezone": "Asia/Jerusalem",
+  "cases": ["A-101", "B-202"],
+  "meetings": [
+    { "case_id": "A-101", "date": "12.05.2030", "time": "10:00" }
+  ]
+}
