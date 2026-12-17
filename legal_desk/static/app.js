@@ -60,6 +60,7 @@ function sourceLine(source) {
 function partCard(part) {
   const card = element("article", "", `card ${part.status}`);
   card.append(element("h3", TITLES[part.kind]), element("p", part.text, "answer"));
+  if (part.heading) card.append(element("p", part.heading, "heading"));
   for (const quote of part.quotes) {
     card.append(element("blockquote", quote.text), sourceLine(quote.source));
   }
@@ -92,7 +93,9 @@ function passageItem(passage) {
     row.append(element("dt", name), detail);
     facts.append(row);
   }
-  item.append(head, element("blockquote", passage.text), element("p", passage.reason, "reason"), facts);
+  item.append(head);
+  if (passage.heading) item.append(element("p", passage.heading, "heading"));
+  item.append(element("blockquote", passage.text), element("p", passage.reason, "reason"), facts);
   return item;
 }
 
@@ -110,7 +113,8 @@ function show(result) {
       : `החיפוש נעשה רק במקורות הציבוריים. קטעים שנשלפו: ${count}. הועברו לשלב התשובה: ${result.sent_to_answer.length}.`;
   $("retrieved").replaceChildren(...result.retrieved.map(passageItem));
   $("result").hidden = false;
-  $("result-title").focus();
+  $("result-title").focus({ preventScroll: true });
+  $("result-title").scrollIntoView({ block: "start" });
 }
 
 // An answer must never stay on screen under another case.

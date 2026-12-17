@@ -77,6 +77,7 @@ def test_at6_public_source(desk):
     answer = part(result, "public")
     assert answer["status"] == "found"
     assert answer["quotes"][0]["text"] == "לאחר שנת עבודתו הראשונה – של חודש ימים."
+    assert answer["heading"] == "הודעה מוקדמת לפיטורים לעובד במשכורת"
     assert "סעיף 3(3)" in answer["source"]["label"]
     assert answer["source"]["url"].startswith("https://fs.knesset.gov.il/15/law/15_lsr_300368.pdf")
     assert "אינו קובע מה כתוב בחוזה" in result["notices"][0]

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .answer import answer
+from .claude_mode import ClaudeWriter, from_environment
 from .meeting_client import CaseSystem
 from .paths import INDEX, MEETINGS
 
@@ -24,10 +25,11 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
-def create_app(index_path: Path = INDEX, meetings: Path = MEETINGS) -> FastAPI:
+def create_app(index_path: Path = INDEX, meetings: Path = MEETINGS, writer: ClaudeWriter | None = None) -> FastAPI:
     if not index_path.exists():
         raise SystemExit("The index does not exist yet. Run: python -m legal_desk.ingest")
     index = json.loads(index_path.read_text(encoding="utf-8"))
+    default_writer = from_environment()
     case_ids = sorted({p["case_id"] for p in index["cases"]})
 
     @asynccontextmanager
@@ -60,7 +62,7 @@ def create_app(index_path: Path = INDEX, meetings: Path = MEETINGS) -> FastAPI:
         if body.scope == "case" and body.case_id not in case_ids:
             raise HTTPException(404, "Unknown case")
         case_id = body.case_id if body.scope == "case" else None
-        return await answer(index, body.scope, case_id, question, app.state.case_system)
+        return await answer(index, body.scope, case_id, question, app.state.case_system, writer or default_writer)
 
     @app.get("/")
     def page() -> FileResponse:

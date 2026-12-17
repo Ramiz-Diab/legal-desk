@@ -52,6 +52,7 @@ h2:focus { outline: none; }
 .card.not_found .answer { color: var(--warn); }
 blockquote { margin: .5rem 0; padding: .5rem .875rem; background: var(--ground); border-radius: .375rem; }
 .source, .note, .reason, #mode, #retrieved-summary { margin: .25rem 0; color: var(--muted); font-size: .9375rem; }
+.heading { margin: .5rem 0 0; font-weight: 600; }
 .source a { color: var(--accent); }
 .notice { margin: 0 0 .75rem; }
 

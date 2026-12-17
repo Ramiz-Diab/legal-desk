@@ -1,6 +1,7 @@
 """Build an answer in which every part has a source, or says that none was found."""
 
 from . import hebrew
+from .claude_mode import ClaudeWriter
 from .meeting_client import CaseSystem, MeetingUnavailable
 from .retrieval import add_linked_versions, assert_single_case, passages_for_case, search, subject_words
 from .versions import decide
@@ -12,6 +13,7 @@ MEETING_FAILED = "מערכת התיקים אינה זמינה כרגע, ולכן
 DRAFT_ONLY = "נמצאה רק טיוטה לא חתומה, ולכן אין מקור להסכם התקף."
 CONFLICT = "נמצאו סעיפים חתומים סותרים, ואין הוראה מי מהם גובר. יש לבדוק את המסמכים."
 PUBLIC_NOTICE = "מידע ציבורי כללי. הוא אינו קובע מה כתוב בחוזה של התיק."
+CLAUDE_FAILED = "לא ניתן היה להשתמש בניסוח של Claude, ולכן מוצגת התשובה המקומית."
 CASE_SYSTEM = "מערכת התיקים המדומה"
 
 
@@ -42,6 +44,24 @@ def _found(passage: dict, source: dict, lead: str) -> dict:
     return _part("contract", "found", lead, [{"text": passage["text"], "source": source}], source)
 
 
+class Phrasing:
+    """Uses Claude for the wording when it is available. The quote and source never change."""
+
+    def __init__(self, writer: ClaudeWriter | None):
+        self._writer = writer
+        self.used = self.failed = False
+
+    async def apply(self, part: dict, question: str, governing: dict, passages: list[dict]) -> dict:
+        if not self._writer:
+            return part
+        sentence = await self._writer.phrase(question, governing, passages)
+        if sentence is None:
+            self.failed = True
+            return part
+        self.used = True
+        return {**part, "text": sentence}
+
+
 class Retrieved:
     """Collects every passage that was retrieved, for display next to the answer."""
 
@@ -51,7 +71,13 @@ class Retrieved:
     def add(self, passage: dict, score: float, label: dict | None, sent: bool) -> None:
         item = self.items.setdefault(
             passage["id"],
-            {**passage, "score": 0.0, "label": "not_used", "reason": "נשלף, אך אינו עונה על השאלה.", "sent_to_answer": False},
+            {
+                **passage,
+                "score": 0.0,
+                "label": "not_used",
+                "reason": "נשלף, אך לא נבחר לתשובה.",
+                "sent_to_answer": False,
+            },
         )
         item["score"] = max(item["score"], round(score, 3))
         item["sent_to_answer"] = item["sent_to_answer"] or sent
@@ -63,7 +89,9 @@ class Retrieved:
         return sorted(self.items.values(), key=lambda p: (first.index(p["label"]), -p["score"]))
 
 
-def _answer_from_case(question: str, passages: list[dict], case_id: str, retrieved: Retrieved) -> dict:
+async def _answer_from_case(
+    question: str, passages: list[dict], case_id: str, retrieved: Retrieved, phrasing: Phrasing
+) -> dict:
     hits = add_linked_versions(search(passages, question), passages)
     selected = [hit.passage for hit in hits if hit.supports]
     assert_single_case([hit.passage for hit in hits], case_id)
@@ -85,10 +113,13 @@ def _answer_from_case(question: str, passages: list[dict], case_id: str, retriev
         quotes = [{"text": p["text"], "source": case_source(p)} for p in decision.governing]
         return _part("contract", "conflict", CONFLICT, quotes)
     main = decision.governing[0]
-    return _found(main, case_source(main), "לפי ההסכם התקף בתיק:")
+    part = _found(main, case_source(main), "לפי ההסכם התקף בתיק:")
+    return await phrasing.apply(part, question, main, selected)
 
 
-def _answer_from_public(question: str, passages: list[dict], retrieved: Retrieved) -> dict:
+async def _answer_from_public(
+    question: str, passages: list[dict], retrieved: Retrieved, phrasing: Phrasing
+) -> dict:
     hits = search(passages, question)
     best = next((hit for hit in hits if hit.supports), None)
     for hit in hits:
@@ -98,11 +129,12 @@ def _answer_from_public(question: str, passages: list[dict], retrieved: Retrieve
     if best is None:
         return _part("public", "not_found", NO_PUBLIC_SOURCE)
     part = _found(best.passage, public_source(best.passage), "לפי המקור הציבורי:")
-    return {**part, "kind": "public", "note": best.passage["note"]}
+    part = {**part, "kind": "public", "heading": best.passage["heading"], "note": best.passage["note"]}
+    return await phrasing.apply(part, question, best.passage, [best.passage])
 
 
 async def _answer_meeting(case_id: str, case_system: CaseSystem) -> dict:
-    source = {"kind": "case_system", "label": f"{CASE_SYSTEM} (MCP: get_next_meeting)"}
+    source = {"kind": "case_system", "label": f"{CASE_SYSTEM}, כלי MCP get_next_meeting"}
     try:
         meeting = await case_system.next_meeting(case_id)
     except MeetingUnavailable:
@@ -123,15 +155,22 @@ def _unique(parts: list[dict]) -> list[dict]:
     return result
 
 
-async def answer(index: dict, scope: str, case_id: str | None, question: str, case_system: CaseSystem) -> dict:
-    retrieved = Retrieved()
+async def answer(
+    index: dict,
+    scope: str,
+    case_id: str | None,
+    question: str,
+    case_system: CaseSystem,
+    writer: ClaudeWriter | None = None,
+) -> dict:
+    retrieved, phrasing = Retrieved(), Phrasing(writer)
     clauses = hebrew.split_question(question)
     parts, notices = [], []
 
     if scope == "public":
         for clause in clauses:
             if subject_words(clause):
-                parts.append(_answer_from_public(clause, index["public"], retrieved))
+                parts.append(await _answer_from_public(clause, index["public"], retrieved, phrasing))
         parts = _unique(parts) or [_part("public", "not_found", NO_PUBLIC_SOURCE)]
         notices.append(PUBLIC_NOTICE)
     else:
@@ -143,7 +182,7 @@ async def answer(index: dict, scope: str, case_id: str | None, question: str, ca
                 wants_meeting = True
                 clause = hebrew.without_meeting_words(clause)
             if subject_words(clause):
-                parts.append(_answer_from_case(clause, passages, case_id, retrieved))
+                parts.append(await _answer_from_case(clause, passages, case_id, retrieved, phrasing))
         parts = _unique(parts)
         if wants_meeting:
             parts.append(await _answer_meeting(case_id, case_system))
@@ -151,12 +190,14 @@ async def answer(index: dict, scope: str, case_id: str | None, question: str, ca
         if any(mentioned != case_id for mentioned in hebrew.CASE_ID.findall(question)):
             notices.append(f"השאלה מזכירה תיק אחר. החיפוש נעשה רק במסמכי תיק {case_id}.")
 
+    if phrasing.failed:
+        notices.append(CLAUDE_FAILED)
     items = retrieved.listed()
     return {
         "scope": scope,
         "case_id": case_id,
         "question": question,
-        "mode": "local",
+        "mode": "claude" if phrasing.used else "local",
         "parts": parts,
         "notices": notices,
         "retrieved": items,
