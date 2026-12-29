@@ -3,7 +3,8 @@
 from . import hebrew
 from .claude_mode import ClaudeWriter
 from .meeting_client import CaseSystem, MeetingUnavailable
-from .retrieval import add_linked_versions, assert_single_case, passages_for_case, search, subject_words
+from .periods import periods, seniority
+from .retrieval import Hit, add_linked_versions, assert_single_case, passages_for_case, search, subject_words
 from .versions import decide
 
 NO_CASE_SOURCE = "לא נמצא מקור לשאלה זו במסמכי התיק."
@@ -14,6 +15,9 @@ DRAFT_ONLY = "נמצאה רק טיוטה לא חתומה, ולכן אין מקו
 CONFLICT = "נמצאו סעיפים חתומים סותרים, ואין הוראה מי מהם גובר. יש לבדוק את המסמכים."
 PUBLIC_NOTICE = "מידע ציבורי כללי. הוא אינו קובע מה כתוב בחוזה של התיק."
 CLAUDE_FAILED = "לא ניתן היה להשתמש בניסוח של Claude, ולכן מוצגת התשובה המקומית."
+MEETING_ONLY_TIME = "במערכת התיקים רשום רק מועד הפגישה. המקום והמשתתפים אינם רשומים בה."
+DRAFT_IS_LISTED = "התשובה היא לפי ההסכם התקף. נוסח הטיוטה מופיע ברשימת הקטעים שנשלפו."
+CHOOSE_CASE = "לשאלה על חוזה של תיק יש לבחור „מסמכי התיק”."
 CASE_SYSTEM = "מערכת התיקים המדומה"
 
 
@@ -117,23 +121,43 @@ async def _answer_from_case(
     return await phrasing.apply(part, question, main, selected)
 
 
+def _choose_public(hits: list[Hit], question: str, worked: tuple[int, int] | None) -> list[Hit]:
+    """The best passage, or every passage limited to a length of employment when the question allows several."""
+    if hebrew.needs_period(question):  # a clause that only refers to other sections comes last
+        hits = [hit for hit in hits if periods(hit.passage["text"])] or hits
+    general = [hit for hit in hits if not hit.passage["months"]]
+    limited = [hit for hit in hits if hit.passage["months"]]
+    if worked:
+        limited = [
+            hit
+            for hit in limited
+            if hit.passage["months"][0] <= worked[1] and worked[0] <= (hit.passage["months"][1] or worked[0])
+        ]
+        return sorted(limited, key=lambda hit: hit.passage["months"][0]) or general[:1]
+    return general[:1] or sorted(limited, key=lambda hit: hit.passage["months"][0])
+
+
 async def _answer_from_public(
-    question: str, passages: list[dict], retrieved: Retrieved, phrasing: Phrasing
+    question: str, worked: tuple[int, int] | None, passages: list[dict], retrieved: Retrieved, phrasing: Phrasing
 ) -> dict:
     hits = search(passages, question)
-    best = next((hit for hit in hits if hit.supports), None)
+    chosen = _choose_public([hit for hit in hits if hit.supports], question, worked)
     for hit in hits:
-        used = hit is best
-        label = {"label": "used", "reason": "הקטע המתאים ביותר לשאלה."} if used else None
-        retrieved.add(hit.passage, hit.score, label, used)
-    if best is None:
+        used = hit in chosen
+        reason = "הקטע המתאים ביותר לשאלה." if len(chosen) == 1 else "אחד הקטעים שהתשובה תלויה בהם."
+        retrieved.add(hit.passage, hit.score, {"label": "used", "reason": reason} if used else None, used)
+    if not chosen:
         return _part("public", "not_found", NO_PUBLIC_SOURCE)
+    best = chosen[0]
+    if len(chosen) > 1:
+        quotes = [{"text": hit.passage["text"], "source": public_source(hit.passage)} for hit in chosen]
+        return _part("public", "found", "התשובה תלויה בוותק של העובד:", quotes, quotes[0]["source"])
     part = _found(best.passage, public_source(best.passage), "לפי המקור הציבורי:")
     part = {**part, "kind": "public", "heading": best.passage["heading"], "note": best.passage["note"]}
     return await phrasing.apply(part, question, best.passage, [best.passage])
 
 
-async def _answer_meeting(case_id: str, case_system: CaseSystem) -> dict:
+async def _answer_meeting(case_id: str, case_system: CaseSystem, asks_more: bool) -> dict:
     source = {"kind": "case_system", "label": f"{CASE_SYSTEM}, כלי MCP get_next_meeting"}
     try:
         meeting = await case_system.next_meeting(case_id)
@@ -142,7 +166,19 @@ async def _answer_meeting(case_id: str, case_system: CaseSystem) -> dict:
     if meeting["status"] == "none":
         return _part("meeting", "not_found", NO_MEETING, source=source)
     text = f"{meeting['starts_at']:%d.%m.%Y, %H:%M} (שעון ישראל)"
-    return _part("meeting", "found", text, source=source)
+    part = _part("meeting", "found", text, source=source)
+    return {**part, "note": MEETING_ONLY_TIME} if asks_more else part
+
+
+def _name_missing(answers: list[tuple[hebrew.Clause, dict]], notices: list[str]) -> list[dict]:
+    """Say which subject was not found when it was written without a question word next to another subject."""
+    parts = []
+    for clause, part in answers:
+        if part["status"] == "not_found" and not clause.asks and len(answers) > 1:
+            notices.append(f"לא נמצא מקור לחלק הזה של השאלה: „{clause.text}”.")
+        else:
+            parts.append(part)
+    return _unique(parts)
 
 
 def _unique(parts: list[dict]) -> list[dict]:
@@ -165,28 +201,39 @@ async def answer(
 ) -> dict:
     retrieved, phrasing = Retrieved(), Phrasing(writer)
     clauses = hebrew.split_question(question)
-    parts, notices = [], []
+    answers, notices = [], []
 
     if scope == "public":
+        overall = seniority(question)[0]
         for clause in clauses:
-            if subject_words(clause):
-                parts.append(await _answer_from_public(clause, index["public"], retrieved, phrasing))
-        parts = _unique(parts) or [_part("public", "not_found", NO_PUBLIC_SOURCE)]
+            worked, subject = seniority(clause.text)
+            if worked and not clause.asks and len(clauses) > 1:
+                continue  # "עבדתי 3 שנים" is a condition of the question beside it
+            if subject_words(subject):
+                part = await _answer_from_public(subject, worked or overall, index["public"], retrieved, phrasing)
+                answers.append((clause, part))
+        parts = _name_missing(answers, notices) or [_part("public", "not_found", NO_PUBLIC_SOURCE)]
         notices.append(PUBLIC_NOTICE)
+        if hebrew.CASE_ID.search(question):
+            notices.append(CHOOSE_CASE)
     else:
         # Everything below works on this filtered list only.
         passages = passages_for_case(index, case_id)
-        wants_meeting = False
+        wants_meeting = asks_more = False
         for clause in clauses:
-            if hebrew.asks_about_meeting(clause):
+            subject = clause.text
+            if hebrew.asks_about_meeting(subject):
                 wants_meeting = True
-                clause = hebrew.without_meeting_words(clause)
-            if subject_words(clause):
-                parts.append(await _answer_from_case(clause, passages, case_id, retrieved, phrasing))
-        parts = _unique(parts)
+                asks_more = asks_more or bool(hebrew.MEETING_EXTRA.search(subject))
+                subject = hebrew.without_meeting_words(subject)
+            if subject_words(subject):
+                answers.append((clause, await _answer_from_case(subject, passages, case_id, retrieved, phrasing)))
+        parts = _name_missing(answers, notices)
         if wants_meeting:
-            parts.append(await _answer_meeting(case_id, case_system))
+            parts.append(await _answer_meeting(case_id, case_system, asks_more))
         parts = parts or [_part("contract", "not_found", NO_CASE_SOURCE)]
+        if hebrew.asks_about_draft(question) and {"in_force", "draft"} <= {p["label"] for p in retrieved.listed()}:
+            notices.append(DRAFT_IS_LISTED)
         if any(mentioned != case_id for mentioned in hebrew.CASE_ID.findall(question)):
             notices.append(f"השאלה מזכירה תיק אחר. החיפוש נעשה רק במסמכי תיק {case_id}.")
 

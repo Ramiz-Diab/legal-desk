@@ -3,6 +3,7 @@
 - **Date:** 17.12.2026
 - **Code tested:** commit `7cd5053`
 - **Environment:** Windows 11, Python 3.14.4, local mode (no API key)
+- **Checked again:** 29.12.2026, after a review (see the end of this page)
 - **Result:** 7 of 7 acceptance tests passed. The full suite of 50 automated tests also passed, in a clean clone installed by following the README.
 
 The seven questions were also asked on the running app. The actual results below come from that run. To repeat the automated tests: `python -m pytest`.
@@ -66,6 +67,19 @@ The **combined question** is: מה תקופת ההודעה המוקדמת לפי
 
 - Each meeting question took about four seconds, because the MCP server was started every time. The connection now stays open, and the tool is still called for every question.
 - Some ordinary wordings, such as "כמה ימים מראש צריך לתת הודעה מוקדמת?", were wrongly refused. The word lists were corrected and tests were added.
+
+## Review on 29.12.2026
+
+The code was reviewed again and these problems were fixed. After the fixes, the project was installed again in an empty folder by following the README. All 91 automated tests (the seven acceptance tests included) and the two page tests passed there. The seven questions were asked again on the running app, with the same actual results as below.
+
+- Part of a combined question could be lost when it had no question word.
+- An old answer stayed on the page after choosing another example question.
+- A conflict between signed clauses was missed when a period was written in words or in months.
+- Some questions were refused although a clause answered them, and "ישיבה" did not call the meeting tool.
+- "האם תקופת ההודעה היא 90 ימים כמו בתיק B-202?" was refused in A-101. It now answers 45 days, from A-101 only.
+- A meeting time in another time zone was shown as Israel time.
+- Claude mode accepted the number of the amended clause as if it were the notice period.
+- Ingest accepted a negated precedence sentence.
 
 ## Not tested
 

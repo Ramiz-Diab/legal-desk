@@ -57,6 +57,9 @@ def test_checked_wording_is_used_and_source_is_unchanged(desk):
     [
         {"quote": "תקופת ההודעה המוקדמת תהיה 50 ימים."},
         {"answer": "תקופת ההודעה המוקדמת היא 90 ימים."},
+        {"answer": "תקופת ההודעה המוקדמת היא 4 ימים."},  # the number of the amended clause
+        {"answer": "תקופת ההודעה המוקדמת היא ארבעה ימים."},
+        {"answer": "תקופת ההודעה המוקדמת היא 45 חודשים."},
         {"passage_id": "A-101-contract#4", "quote": "תקופת ההודעה המוקדמת היא 30 ימים."},
         {"answerable": False},
     ],

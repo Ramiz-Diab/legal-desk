@@ -12,6 +12,8 @@ import re
 import anthropic
 from pydantic import BaseModel
 
+from .periods import periods
+
 DEFAULT_MODEL = "claude-opus-5-5"
 log = logging.getLogger(__name__)
 
@@ -44,7 +46,11 @@ def check(wording: Wording | None, governing: dict) -> str:
         raise WordingRejected("another passage was cited")
     if not wording.quote.strip() or wording.quote not in governing["text"]:
         raise WordingRejected("the quote is not in the passage")
-    if not set(re.findall(r"\d+", wording.answer)) <= set(re.findall(r"\d+", governing["text"])):
+    # The number of an amended clause is not a fact about the agreement, so it may not be used as one.
+    text = re.sub(r"סעי(?:ף|פים)\s+\d+(?:\s+ו[־-]?\d+)*", "", governing["text"])
+    if not periods(wording.answer) <= periods(text):
+        raise WordingRejected("the answer has a period that is not in the passage")
+    if not set(re.findall(r"\d+", wording.answer)) <= set(re.findall(r"\d+", text)):
         raise WordingRejected("the answer has a number that is not in the passage")
     if not wording.answer.strip():
         raise WordingRejected("the answer is empty")

@@ -36,11 +36,13 @@ No API key is needed. The `ingest` step builds the search index, and has to be r
 .venv\Scripts\python -m pytest
 ```
 
+The page has a small test of its own, which needs Node.js: `node tests/page.test.js`.
+
 The seven acceptance tests are in `tests/test_acceptance.py`. Their results are in [test-results.md](test-results.md).
 
 ## Try it
 
-1. In case `A-101`, choose the first example question. The answer is 45 days, from the signed addendum, with the next meeting. The passages below it show why the 30-day contract clause and the 60-day draft do not apply.
+1. In case `A-101`, choose the first example question. The answer is 45 days, from the signed addendum, with the next meeting. Open the passages below it to see why the 30-day contract clause and the 60-day draft do not apply.
 2. Open `data/meetings.json`, change the meeting to `14.05.2030` and `11:30`, save, and ask again. The new time appears without a restart and without rebuilding the index.
 3. Still in `A-101`, choose the question that mentions the 90 days of `B-202`. Every retrieved passage belongs to `A-101`.
 4. Switch to `B-202` and ask the first question. The answer is 90 days, and no meeting is scheduled.
@@ -57,7 +59,7 @@ The seven acceptance tests are in `tests/test_acceptance.py`. Their results are 
 | Answer | `legal_desk/answer.py`, `legal_desk/app.py` | Joins the parts and their sources |
 | Page | `legal_desk/static` | Shows the answer and every retrieved passage |
 
-The requirements are in [spec.md](spec.md), the design is in [plan.md](plan.md), and the public sources are in [sources.md](sources.md).
+The requirements are in [spec.md](spec.md), the design is in [plan.md](plan.md), the look of the page follows [DESIGN.md](DESIGN.md), and the public sources are in [sources.md](sources.md).
 
 ## Optional: wording by Claude
 

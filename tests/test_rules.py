@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 from datetime import datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import psutil
@@ -14,6 +15,7 @@ from legal_desk import meeting_client
 from legal_desk.ingest import IngestError, read_case_document
 from legal_desk.meeting_client import CaseSystem, MeetingUnavailable
 from legal_desk.meeting_server import next_meeting
+from legal_desk.periods import seniority
 from legal_desk.retrieval import IsolationError, assert_single_case, passages_for_case
 from legal_desk.versions import decide
 
@@ -56,6 +58,13 @@ def test_ingest_rejects_metadata_the_text_does_not_support(tmp_path):
         read_case_document(path)
 
 
+@pytest.mark.parametrize("sentence", ["אין לקבוע כי הוראה זו גוברת.", "לא נקבע שהוראה זו גוברת."])
+def test_ingest_rejects_negated_precedence(tmp_path, sentence):
+    clause = f"<!-- clause: 2 | amends: c#4 | prevails: true -->\nתיקון לסעיף 4 בחוזה: 45 ימים. {sentence}"
+    with pytest.raises(IngestError, match="prevails"):
+        read_case_document(write_case(tmp_path, clause))
+
+
 def test_ingest_rejects_a_document_in_the_wrong_case_folder(tmp_path):
     with pytest.raises(IngestError, match="folder"):
         read_case_document(write_case(tmp_path, "<!-- clause: 1 -->\nטקסט", folder="B-202"))
@@ -84,6 +93,38 @@ def test_unsigned_addendum_does_not_replace_the_contract(index):
 
 def test_draft_alone_is_not_an_agreement(index):
     assert decide(notice_clauses(index)[1:2]).status == "draft_only"
+
+
+@pytest.mark.parametrize(
+    "text, status",
+    [
+        ("שלושה חודשים", "conflict"),
+        ("חודשיים", "conflict"),
+        ("שלושים ימים", "conflict"),
+        ("שבועיים", "conflict"),
+        ("45 יום", "in_force"),
+        ("ארבעים וחמישה ימים", "in_force"),
+    ],
+)
+def test_periods_are_compared_in_words_and_units(index, text, status):
+    addendum = notice_clauses(index)[2]
+    letter = {**addendum, "id": "A-101-letter#1", "amends": None, "prevails": False}
+    letter["text"] = f"תקופת ההודעה המוקדמת היא {text}."
+    assert decide([addendum, letter]).status == status
+
+
+@pytest.mark.parametrize(
+    "text, months",
+    [
+        ("לעובד בחודש השלישי לעבודתו", (3, 3)),
+        ("לאחר שמונה חודשי עבודה", (9, 9)),
+        ("לאחר שנתיים של עבודה", (25, 25)),
+        ("לאחר שנת עבודתו הראשונה", (13, 13)),
+        ("הודעה מוקדמת לעובד", None),
+    ],
+)
+def test_seniority(text, months):
+    assert seniority(text)[0] == months
 
 
 # Separation
@@ -145,6 +186,96 @@ def test_subject_next_to_a_meeting_is_not_lost(desk):
     assert part(result, "meeting")["status"] == part(result, "contract")["status"] == "found"
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "תקופת ההודעה המוקדמת, ומתי הפגישה הבאה?",
+        "תקופת ההודעה המוקדמת? מתי הפגישה הבאה?",
+        "מתי הישיבה הבאה ומה תקופת ההודעה?",
+    ],
+)
+def test_no_part_of_a_question_is_lost(desk, question):
+    result = desk.ask(question, "A-101")
+    assert part(result, "meeting")["status"] == "found"
+    assert part(result, "contract")["quotes"][0]["source"]["passage_id"] == "A-101-addendum#2"
+
+
+def test_missing_subject_beside_a_meeting_is_named(desk):
+    result = desk.ask("תנאי התשלום, ומתי הפגישה הבאה?", "A-101")
+    assert part(result, "meeting")["status"] == "found"
+    assert part(result, "contract")["status"] == "not_found"
+
+
+def test_missing_subject_beside_another_subject_is_named(desk):
+    result = desk.ask("תנאי התשלום, מה מטרת ההסכם?", "A-101")
+    assert [p["status"] for p in result["parts"]] == ["found"]
+    assert any("תנאי התשלום" in notice for notice in result["notices"])
+
+
+@pytest.mark.parametrize("question", ["איפה הפגישה?", "עם מי הישיבה הבאה?"])
+def test_meeting_details_that_are_not_recorded_are_named(desk, question):
+    meeting = part(desk.ask(question, "A-101"), "meeting")
+    assert "12.05.2030" in meeting["text"] and "אינם רשומים" in meeting["note"]
+
+
+@pytest.mark.parametrize(
+    "question, clause",
+    [
+        ("איך משנים את ההסכם?", "A-101-contract#5"),
+        ("האם אפשר לשנות את ההסכם בעל פה?", "A-101-contract#5"),
+        ("מי הספק?", "A-101-contract#1"),
+        ("מיהו המזמין?", "A-101-contract#1"),
+        ("האם יש התחייבות לסודיות?", "A-101-contract#3"),
+    ],
+)
+def test_reworded_contract_questions(desk, question, clause):
+    [quote] = part(desk.ask(question, "A-101"), "contract")["quotes"]
+    assert quote["source"]["passage_id"] == clause
+
+
+@pytest.mark.parametrize(
+    "question", ["מי חייב לתת הודעה מוקדמת?", "האם הודעה מוקדמת צריכה להיות בכתב?", "מה תקופת הסודיות?"]
+)
+def test_a_clause_on_the_same_topic_is_not_an_answer(desk, question):
+    assert part(desk.ask(question, "A-101"), "contract")["status"] == "not_found"
+
+
+@pytest.mark.parametrize(
+    "question, section",
+    [
+        ("האם הודעה מוקדמת צריכה להיות בכתב?", "סעיף 2(ג)"),
+        ("מה תקופת ההודעה המוקדמת בהתפטרות?", "סעיף 5"),
+        ("כמה ימי הודעה מוקדמת מגיעים לעובד בחודש השלישי לעבודתו?", "סעיף 3(1)"),
+        ("כמה הודעה מוקדמת מגיעה לעובד לאחר שמונה חודשי עבודה?", "סעיף 3(2)"),
+    ],
+)
+def test_reworded_public_questions(desk, index, question, section):
+    [quote] = part(desk.ask(question), "public")["quotes"]
+    assert quote["source"]["passage_id"] == next(p["id"] for p in index["public"] if p["section"] == section)
+
+
+def test_public_answer_that_depends_on_seniority_shows_every_option(desk):
+    assert len(part(desk.ask("כמה הודעה מוקדמת מגיעה לעובד?"), "public")["quotes"]) > 1
+
+
+def test_period_of_another_case_in_the_question_is_not_used(desk):
+    result = desk.ask("האם תקופת ההודעה היא 90 ימים כמו בתיק B-202?", "A-101")
+    assert "45 ימים" in part(result, "contract")["quotes"][0]["text"]
+    assert {p["case_id"] for p in result["retrieved"]} == {"A-101"}
+
+
+def test_question_about_the_draft_says_what_is_in_force(desk):
+    result = desk.ask("מה כתוב בטיוטה על תקופת ההודעה המוקדמת?", "A-101")
+    assert "45 ימים" in part(result, "contract")["quotes"][0]["text"]
+    assert any("הטיוטה" in notice for notice in result["notices"])
+
+
+def test_public_question_about_a_case_points_to_the_case_documents(desk):
+    result = desk.ask("מה תקופת ההודעה המוקדמת בחוזה של תיק A-101?")
+    assert any("מסמכי התיק" in notice for notice in result["notices"])
+    assert len(part(result, "public")["quotes"]) > 1
+
+
 def test_second_public_source(desk):
     result = desk.ask("האם מעסיק רשאי להוציא עובד לחופשה שנתית בתקופת ההודעה המוקדמת?")
     assert "משרד העבודה" in part(result, "public")["source"]["label"]
@@ -172,6 +303,18 @@ def test_meeting_states(desk):
     assert next_meeting("B-202", desk.meetings_path, now)["status"] == "none"
     assert next_meeting("C-303", desk.meetings_path, now)["status"] == "unknown_case"
     assert next_meeting("A-101", desk.meetings_path, now.replace(year=2031))["status"] == "none"
+
+
+def test_meeting_time_is_shown_in_israel_time(desk):
+    data = json.loads(desk.meetings_path.read_text(encoding="utf-8"))
+    desk.meetings_path.write_text(json.dumps({**data, "timezone": "UTC"}), encoding="utf-8")
+    assert "13:00" in part(desk.ask("מתי הפגישה הבאה?", "A-101"), "meeting")["text"]
+
+
+def test_meeting_time_without_a_zone_is_rejected():
+    data = {"case_id": "A-101", "status": "scheduled", "starts_at": "2030-05-12T10:00:00"}
+    with pytest.raises(MeetingUnavailable, match="time zone"):
+        meeting_client._read_result(SimpleNamespace(is_error=False, structured_content=data), "A-101")
 
 
 def test_broken_case_system_is_not_reported_as_no_meeting(desk):

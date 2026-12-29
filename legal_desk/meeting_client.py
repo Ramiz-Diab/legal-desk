@@ -9,6 +9,7 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from mcp import Client, StdioServerParameters, stdio_client
 
@@ -16,6 +17,8 @@ from .paths import MEETINGS, ROOT
 
 SERVER = ["-m", "legal_desk.meeting_server"]
 TIMEOUT_SECONDS = 20
+REQUEST_SECONDS = 45  # the whole wait of one question: its turn, one lost connection and the answer
+ISRAEL = ZoneInfo("Asia/Jerusalem")
 log = logging.getLogger(__name__)
 
 
@@ -59,7 +62,10 @@ class CaseSystem:
     async def _ask(self, call):
         reply = asyncio.get_running_loop().create_future()
         await self._requests.put((call, reply))
-        return await reply
+        try:
+            return await asyncio.wait_for(reply, REQUEST_SECONDS)
+        except TimeoutError as error:
+            raise MeetingUnavailable("the meeting tool did not answer in time") from error
 
     async def _serve(self) -> None:
         pending, failures = None, 0
@@ -72,6 +78,9 @@ class CaseSystem:
                     while True:
                         pending = pending or await self._requests.get()
                         call, reply = pending
+                        if reply.done():  # nobody is waiting for it any more
+                            pending = None
+                            continue
                         limit.reschedule(asyncio.get_running_loop().time() + TIMEOUT_SECONDS)
                         result = await call(client)
                         limit.reschedule(None)
@@ -99,5 +108,7 @@ def _read_result(result, case_id: str) -> dict:
             starts_at = datetime.fromisoformat(data["starts_at"])
         except (KeyError, TypeError, ValueError) as error:
             raise MeetingUnavailable("the meeting time is not valid") from error
-        return {"status": "scheduled", "starts_at": starts_at, "timezone": data.get("timezone")}
+        if starts_at.tzinfo is None:
+            raise MeetingUnavailable("the meeting time has no time zone")
+        return {"status": "scheduled", "starts_at": starts_at.astimezone(ISRAEL)}
     raise MeetingUnavailable(f"unexpected status {data.get('status')!r}")

@@ -56,6 +56,7 @@ legal_desk/
   hebrew.py             # word forms and question splitting
   retrieval.py          # filter, rank, support check
   versions.py           # which clause is in force
+  periods.py            # periods in digits or words
   answer.py             # builds the answer and its sources
   claude_mode.py        # optional
   meeting_server.py     # MCP server
@@ -93,9 +94,9 @@ signature: signed
 
 1. **Choose the collection.** The page sends either a case or "public information".
 2. **Filter first.** For a case, keep only passages whose `case_id` equals the selected one. Ranking receives this filtered list only, so another case's passages are not available to later steps. An unknown case is rejected.
-3. **Separate the meeting part.** Words such as `פגישה` trigger the MCP call. The rest of the question goes to the document search.
+3. **Separate the meeting part.** Words such as `פגישה` and `ישיבה` trigger the MCP call. The rest of the question goes to the document search.
 4. **Rank** the filtered passages with BM25.
-5. **Check support.** The question's meaningful words must be covered by the passage. Common words, case IDs and numbers do not count. If an important word such as `תשלום` or `מס` is not covered, the result is "no source found".
+5. **Check support.** The question's meaningful words must be covered by the passage. Common words, case IDs and numbers do not count. If an important word such as `תשלום` or `מס` is not covered, the result is "no source found". A question about "how many" or a period needs a clause that states one, and "who" needs a clause that says who.
 6. **Add linked clauses.** If a retrieved clause is amended by another clause in the same case, include that clause too.
 7. **Final guard.** Before the answer step, check every passage's `case_id` again and stop on a mismatch.
 
@@ -111,7 +112,7 @@ The same code serves both modes, so local mode fully supports the comparison. In
 | חוזה חתום, סעיף 4 | 30 | הוחלף | Amended by the signed addendum |
 | טיוטה ישנה, סעיף 4 | 60 | טיוטה לא חתומה | Not signed |
 
-Dates and version numbers are displayed but are not an input to the decision. A unit test swaps them and expects the same result. Another test removes the precedence statement and expects a reported conflict, not a choice.
+Dates and version numbers are displayed but are not an input to the decision. A unit test changes the version numbers and expects the same result. Another test clears the precedence flag and expects a reported conflict, not a choice. Ingest rejects a precedence sentence that is negated.
 
 ## 7. MCP tool contract
 
@@ -146,18 +147,18 @@ Dates and version numbers are displayed but are not an input to the decision. A 
 
 One right-to-left Hebrew page, from top to bottom:
 
-1. A choice between `מסמכי התיק` and `מידע ציבורי`, and a case selector.
+1. A choice between `מסמכי התיק` and `מידע ציבורי`, and a case selector. Switching between them does not move the form.
 2. The question box, with example questions.
 3. The answer: a contract card and a meeting card, each with its source beside it.
-4. `קטעים שנשלפו`: the retrieved passages, open by default. Each shows the case ID, document, version, page, clause, signature status, and its label and reason in words.
+4. `קטעים שנשלפו`: the retrieved passages, as a compact list. Each row shows the label in words, the document, the case ID, page and clause, and whether the passage was passed to the answer step. Selecting a row opens the full text, the reason, the version and the signature status.
 
-Changing the case clears the previous answer, so an answer cannot appear under the wrong case.
+Changing the case, the scope or the question clears the previous answer and ignores a reply that is still on its way, so an answer cannot appear under the wrong case or question.
 
 ## 10. Optional Claude mode
 
 - Enabled by an `ANTHROPIC_API_KEY` environment variable. The model name is configurable.
 - Claude receives the question, the selected passages, and the version decision that the code has already made.
-- It must return the ID and the exact quote behind each statement. The backend checks that the ID was supplied, that the quote appears in that passage, and that the numbers match. Otherwise the local answer is used.
+- It must return the ID and the exact quote behind each statement. The backend checks that the ID was supplied, that the quote appears in that passage, and that the numbers and periods match. The number of an amended clause does not count. Otherwise the local answer is used.
 - Passages are treated as data, so text inside a document cannot give the model instructions.
 
 ## 11. Public sources
@@ -183,7 +184,7 @@ Each step starts only when the previous one is proven.
 | 1 | Project setup and pinned packages | Server starts; a minimal MCP call works | NFR-2 |
 | 2 | Mock documents, public excerpts, ingest | Exact Hebrew quotes and all metadata are in the index | FR-1 to FR-3 |
 | 3 | Case filter, ranking, support check | No B-202 passage in any A-101 search | FR-4, FR-7 |
-| 4 | Version rules | The table in section 6, plus the swapped-date and missing-precedence tests | FR-5 |
+| 4 | Version rules | The table in section 6, plus the changed-version and missing-precedence tests | FR-5 |
 | 5 | MCP server and client | Scheduled, none, changed file, and failed call | FR-10 to FR-12 |
 | 6 | Answers and backend, local mode | All seven acceptance tests pass | FR-6, FR-8, FR-13 |
 | 7 | Web page | Checked in a browser with the keyboard and at phone width | FR-9, FR-15, NFR-1, NFR-4, NFR-5 |
@@ -226,4 +227,6 @@ The tests run against a temporary copy of the meeting data, so they never leave 
 
 - **MCP connection:** the server process stays open while the app runs, because starting it took about three seconds. The tool is still called, and the meeting file read, for every question. A lost connection is reopened automatically.
 - **No `.env.example`:** the app has one optional key and reads it from the environment, so the README covers it.
+- **Length of employment:** public excerpts that apply to some months of employment say so in their metadata (`months`). A question that gives the seniority gets the matching section. A question that does not gets every option.
+- **Review fixes (29.12.2026):** `periods.py` was added to compare periods in words and units. The tests in `tests/page.test.js` check that an old answer never stays under a new question.
 - **Section heading:** public answers also show the heading of the quoted section, because the quote alone did not say which employees it covers.

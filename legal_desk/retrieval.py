@@ -1,9 +1,11 @@
 """Case-filtered search. The filter runs before ranking, so other cases are never ranked."""
 
 import math
+import re
 from dataclasses import dataclass
 
 from . import hebrew
+from .periods import periods
 
 TOP_K = 5
 
@@ -37,10 +39,24 @@ def subject_words(question: str) -> list[str]:
     ]
 
 
+def _states_period(text: str) -> bool:
+    """The clause has a period, or applies the sections that do, as in "הוראות סעיפים 3 ו־4 יחולו"."""
+    return bool(periods(text)) or bool(re.search(r"הוראות סעי(?:ף|פים) .*יחולו", text))
+
+
+def _defines(passage: dict, terms: list[set[str]]) -> bool:
+    """The clause introduces the party that the question names, as in "חברת אלון ייעוץ (להלן: הספק)"."""
+    names = [hebrew.forms(w) for name in re.findall(r"להלן: ([^)]+)", passage["text"]) for w in hebrew.words(name)]
+    return bool(terms) and all(any(term & name for name in names) for term in terms)
+
+
 def search(passages: list[dict], question: str) -> list[Hit]:
     """Rank the given passages with BM25 and mark those that cover every subject word."""
+    who, needs_period = hebrew.asks_who(question), hebrew.needs_period(question)
     ranking_words = [w for w in hebrew.words(question) if not hebrew.in_list(w, hebrew.IGNORED)]
-    required = [hebrew.expanded(w) for w in subject_words(question)]
+    # "Who must give notice" is not answered by a clause that says nothing about who must.
+    subjects = subject_words(question)
+    required = [hebrew.expanded(w) for w in (ranking_words if who and subjects else subjects)]
     terms = [hebrew.expanded(w) for w in ranking_words]
     documents = [
         [hebrew.forms(w) for w in hebrew.words(f"{p.get('heading', '')} {p['text']}")] for p in passages
@@ -59,7 +75,11 @@ def search(passages: list[dict], question: str) -> list[Hit]:
             score += idf * tf * 2.5 / (tf + 1.5 * (0.25 + 0.75 * len(doc) / average))
         if score > 0:
             supports = bool(required) and all(any(need & word for word in doc) for need in required)
+            supports = supports and (not needs_period or _states_period(passage["text"]))
             hits.append(Hit(passage, score, supports))
+    if who and any(hit.supports and _defines(hit.passage, required) for hit in hits):
+        for hit in hits:
+            hit.supports = hit.supports and _defines(hit.passage, required)
     hits.sort(key=lambda hit: -hit.score)
     # Supporting passages are always kept, so a relevant version cannot fall off the list.
     return [hit for rank, hit in enumerate(hits) if rank < TOP_K or hit.supports]

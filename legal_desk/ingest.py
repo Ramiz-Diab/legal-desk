@@ -13,6 +13,9 @@ from .paths import DATA, INDEX
 CASE_FIELDS = ["case_id", "document_id", "name", "type", "version", "signature"]
 PUBLIC_FIELDS = ["source_id", "name", "publisher", "url", "accessed"]
 MARKER = re.compile(r"<!--(.*?)-->", re.S)
+# The whole sentence must say it, so a negated or conditional sentence does not count.
+PRECEDENCE = re.compile(r"(?:^|[.;]\s*)(?:במקרה של סתירה,?\s+)?הוראה זו גוברת\s*(?:[.;]|$)")
+MONTHS = re.compile(r"(\d+)-(\d*)")
 
 
 class IngestError(ValueError):
@@ -50,9 +53,9 @@ def _check_amendment(path: Path, fields: dict, text: str) -> None:
     target = fields.get("amends")
     if target:
         clause = target.partition("#")[2]
-        if not re.search(rf"תיקון לסעיף {re.escape(clause)}(?!\d)", text):
+        if not re.search(rf"(?:^|[.;]\s*)תיקון לסעיף {re.escape(clause)}(?!\d)", text):
             raise IngestError(f"{path.name}: the text does not amend clause {clause}")
-    if fields.get("prevails") == "true" and not (target and "הוראה זו גוברת" in text):
+    if fields.get("prevails") == "true" and not (target and PRECEDENCE.search(text)):
         raise IngestError(f"{path.name}: the text does not state that it prevails")
 
 
@@ -102,6 +105,9 @@ def read_public_document(path: Path) -> list[dict]:
         if not (fields.get("section") and text):
             raise IngestError(f"{path.name}: every excerpt needs a section and text")
         pdf_page = fields.get("pdf_page")
+        months = MONTHS.fullmatch(fields.get("months", "")) if "months" in fields else None
+        if "months" in fields and not months:
+            raise IngestError(f"{path.name}: months must look like 1-6 or 13-")
         passages.append(
             {
                 "id": f"{header['source_id']}#{number}",
@@ -110,6 +116,8 @@ def read_public_document(path: Path) -> list[dict]:
                 "section": fields["section"],
                 "page": fields.get("page"),
                 "heading": fields.get("heading", ""),
+                # The months of employment that the excerpt is about, if it is limited to some.
+                "months": [int(months[1]), int(months[2]) if months[2] else None] if months else None,
                 "url": header["url"] + (f"#page={pdf_page}" if pdf_page else ""),
                 "text": text,
             }

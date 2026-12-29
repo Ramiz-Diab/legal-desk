@@ -1,6 +1,7 @@
 # Legal Desk: Specification
 
 Status: approved 2026-12-17. Written before any implementation code.
+FR-5, FR-8 and FR-12 were made more precise on 2026-12-29, after a review. The original is in the first commit.
 How it will be built is in [plan.md](plan.md).
 
 ## 1. User and problem
@@ -74,19 +75,19 @@ The documents also need a few neutral clauses (parties, purpose, confidentiality
 - **FR-5** The version in force is decided by these rules, in this order:
   1. An unsigned document never sets the agreement in force.
   2. A signed clause that explicitly amends another clause, and states that it prevails, replaces that clause.
-  3. If signed clauses still conflict, the system shows the conflict and does not choose.
+  3. If signed clauses still conflict, the system shows the conflict and does not choose. Periods are compared in digits or in words. Days and months are never treated as equal.
 
   A newer date or version number is never a reason to prefer a document.
 - **FR-6** Every part of an answer shows its source beside it: document, page and clause; or the case system; or a public link with its location.
 - **FR-7** If no passage supports an answer, the system says so. It does not answer from model memory and does not invent a clause.
-- **FR-8** If only one part of a combined question can be answered, the system answers that part and names the missing one.
+- **FR-8** If only one part of a combined question can be answered, the system answers that part and names the missing one. This includes a part written without a question word, and a meeting's place or participants, which the case system does not hold.
 - **FR-9** The page shows every retrieved passage with its full text, case ID, document, version, signature status, page and clause, and a label: in force, replaced, or draft. It also marks which passages were passed to the answer step.
 
 ### Meeting tool
 
 - **FR-10** An MCP server exposes exactly one tool, `get_next_meeting(case_id)`. It is read-only.
 - **FR-11** The backend calls the tool through an MCP client each time a meeting is asked about. The result is not cached or indexed.
-- **FR-12** The tool returns either a time with its time zone or an explicit "no meeting" state. A failed call is shown as a failure, never as "no meeting".
+- **FR-12** The tool returns either a time with its time zone or an explicit "no meeting" state. The page shows the time in Israel time. A failed call, or a time without a zone, is shown as a failure, never as "no meeting".
 
 ### Answer modes
 

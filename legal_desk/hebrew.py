@@ -1,6 +1,7 @@
 """Small Hebrew text helpers: word forms, words to ignore, and question splitting."""
 
 import re
+from typing import NamedTuple
 
 WORD = re.compile(r"[א-ת]+(?:[\"'״׳][א-ת]+)*|[A-Za-z]+")
 CASE_ID = re.compile(r"\b[A-Z]-\d+\b")
@@ -8,31 +9,46 @@ FINAL_LETTERS = str.maketrans("ךםןףץ", "כמנפצ")
 PREFIX = re.compile(r"^ו?(?:כש|ש)?[הבלמכ]?ה?")
 SUFFIXES = ("ים", "ות", "תו", "תי", "תך", "ה", "ת", "י", "ו", "ך")
 
-QUESTION_WORDS = "מה מהו מהי מהם מהן מתי האם כמה איזה איזו אילו איפה היכן מי למי איך כיצד למה מדוע".split()
+QUESTION_WORDS = "מיהו מיהי מה מהו מהי מהם מהן מתי האם כמה איזה איזו אילו איפה היכן מי למי איך כיצד למה מדוע".split()
 
 # Words that say nothing about the subject of the question.
 IGNORED = set(
     QUESTION_WORDS
     + """של את על עם לפי פי או גם אני אנחנו לי לו לנו זה זו זאת הזה הזו הזאת היא הוא הם הן יש אין כל אם כי
-    בין רק לא כן עד אל כדי אנא בבקשה תגיד ספר רוצה לדעת צריך לגבי בנוגע אודות תיק חוזה הסכם מסמך מסמכים מסמכי
-    כתוב נאמר מופיע קבוע נקבע תקף קיים מגיע ניתן קורה בלי ללא זמן סיום לסיים""".split()
+    בין רק לא כן עד אל כדי אנא בבקשה תגיד ספר רוצה לדעת לגבי בנוגע אודות תיק חוזה הסכם מסמך מסמכים מסמכי
+    כתוב נאמר מופיע קבוע נקבע תקף קיים מגיע מגיעה מגיעים מגיעות ניתן קורה בלי ללא זמן סיום לסיים כמו טיוטה""".split()
 )
 
 # Words that help ranking but are too general to prove or disprove support.
 GENERAL = set(
     """לאחר אחרי לפני מראש במהלך תוך יום ימים חודש חודשים שבוע שבועות אורך ארוך ארוכה חייב חייבת חייבים חובה חובת
-    נדרש נדרשת רשאי מותר אסור לתת למסור להינתן עובד""".split()
+    נדרש נדרשת רשאי מותר אסור אפשר צריך צריכה צריכים להיות לתת למסור להינתן עובד מעסיק מעביד עבודה עבודתו עבודתי ימי
+    תקופה תקופת משך התחייבות נמשכת""".split()
 )
 
-SYNONYMS = [{"מעסיק", "מעביד"}, {"תקופה", "משך"}, {"פיטורים", "לפטר", "פיטר"}, {"התפטרות", "להתפטר"}]
+SYNONYMS = [
+    {"מעסיק", "מעביד"},
+    {"פיטורים", "לפטר", "פיטר", "פוטר"},
+    {"התפטרות", "להתפטר"},
+    {"הודעה", "להודיע", "מודיעים"},
+    {"שינוי", "לשנות", "משנים", "לתקן"},
+]
+# "The notice period" is the notice itself, and "orally" asks about the same thing as "in writing".
+PHRASES = [(re.compile(r"\b[בלמ]?ה?(?:תקופת|משך)\s+(?=ה?הודעה\b)"), ""), (re.compile(r"\bבעל[ -]פה\b"), "בכתב")]
 
-MEETING = {"פגישה", "להיפגש", "נפגש", "נפגשים"}
-MEETING_DETAILS = set("הבאה הקרובה לקוח לקוחה לקוחות מועד תאריך שעה נקבעה קבועה מתוכננת מתוכנן".split())
+MEETING = {"פגישה", "ישיבה", "להיפגש", "נפגש", "ניפגש", "נפגשים", "פוגש"}
+MEETING_DETAILS = set(
+    "הבאה הקרובה לקוח לקוחה לקוחות מועד תאריך שעה נקבעה קבועה מתוכננת מתוכנן מקום כתובת משתתפים".split()
+)
+MEETING_EXTRA = re.compile(r"\b(?:איפה|היכן|ב?איזה מקום|מקום|כתובת|עם מי|משתתפים)\b")
 
 
 def words(text: str) -> list[str]:
     """Words of a text. Case IDs and numbers are not subject words."""
-    return WORD.findall(CASE_ID.sub(" ", text).replace("־", " "))
+    text = CASE_ID.sub(" ", text).replace("־", " ")
+    for phrase, meaning in PHRASES:
+        text = phrase.sub(meaning, text)
+    return WORD.findall(text)
 
 
 def forms(word: str) -> set[str]:
@@ -62,12 +78,12 @@ def in_list(word: str, entries: set[str]) -> bool:
 
 
 def expanded(word: str) -> set[str]:
-    """Forms of the word and of its synonyms."""
+    """Forms of the word, or its synonyms when it has any."""
     result = forms(word)
     for group in SYNONYMS:
-        if any(result & forms(entry) for entry in group):
-            for entry in group:
-                result |= forms(entry)
+        entries = {entry.translate(FINAL_LETTERS) for entry in group}
+        if result & entries:
+            return entries
     return result
 
 
@@ -76,11 +92,36 @@ _SPLIT = re.compile(rf"[?!;\n]+|\.(?=\s|$)|,?\s+(?=ו(?:{_QW})\b)|,\s*(?=(?:{_QW
 _ASKS = re.compile(rf"(?:^|\s)ו?(?:{_QW})\b")
 
 
-def split_question(question: str) -> list[str]:
-    """Split a combined question. Background statements are dropped when a real question is present."""
-    clauses = [c.strip() for c in _SPLIT.split(question) if c and c.strip()]
-    asking = [c for c in clauses if _ASKS.search(c)]
-    return asking or clauses
+_STATES = re.compile(r"\b(?:היא|הוא|הם|הן|היה|היתה|הייתה|היו)\b")
+
+
+class Clause(NamedTuple):
+    text: str
+    asks: bool  # False for a subject without a question word, such as "תקופת ההודעה המוקדמת"
+
+
+def split_question(question: str) -> list[Clause]:
+    """Split a combined question. Only a full statement next to a real question is background."""
+    clauses = [Clause(c.strip(), bool(_ASKS.search(c))) for c in _SPLIT.split(question) if c and c.strip()]
+    if not any(c.asks for c in clauses):
+        return clauses
+    return [c for c in clauses if c.asks or not _STATES.search(c.text)]
+
+
+def asks_who(clause: str) -> bool:
+    return bool(re.match(r"\s*ו?(?:מי|מיהו|מיהי)\b", clause))
+
+
+def asks_about_draft(question: str) -> bool:
+    return any(in_list(w, {"טיוטה"}) for w in WORD.findall(question))
+
+
+def needs_period(clause: str) -> bool:
+    """A question about "how many" or "the period of" can only be answered by a clause that states one."""
+    if {"כמה", "וכמה"} & set(WORD.findall(clause)):
+        return True
+    # "בתקופת" means "during the period", which does not ask how long it is.
+    return bool(re.search(r"\bו?ה?(?:תקופה|תקופת|משך)\b", clause))
 
 
 def asks_about_meeting(clause: str) -> bool:

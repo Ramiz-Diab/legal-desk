@@ -4,10 +4,9 @@ The decision uses the signature and what the clause itself says. Dates and
 version numbers are deliberately not an input.
 """
 
-import re
 from dataclasses import dataclass, field
 
-DAYS = re.compile(r"(\d+) ימים")
+from .periods import periods
 
 
 @dataclass
@@ -58,7 +57,7 @@ def decide(passages: list[dict]) -> Decision:
 
 
 def _contradicts(first: dict, second: dict) -> bool:
-    if first["subject"] == second["subject"]:
-        return True
-    days = [set(DAYS.findall(p["text"])) for p in (first, second)]
-    return bool(days[0] and days[1] and days[0] != days[1])
+    stated = [periods(p["text"]) for p in (first, second)]
+    if stated[0] and stated[1]:
+        return stated[0] != stated[1]
+    return first["subject"] == second["subject"] and first["text"] != second["text"]
