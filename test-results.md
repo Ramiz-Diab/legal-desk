@@ -3,7 +3,7 @@
 - **Date:** 17.12.2026
 - **Code tested:** commit `7cd5053`
 - **Environment:** Windows 11, Python 3.14.4, local mode (no API key)
-- **Checked again:** 29.12.2026, after a review (see the end of this page)
+- **Checked again:** 29.12.2026, commit `c3ca328`, after a review (see the end of this page)
 - **Result:** 7 of 7 acceptance tests passed. The full suite of 50 automated tests also passed, in a clean clone installed by following the README.
 
 The seven questions were also asked on the running app. The actual results below come from that run. To repeat the automated tests: `python -m pytest`.
