@@ -4,7 +4,7 @@
 - Track: Product, compact (market validation, hosted release and go-to-market are skipped)
 - Stage: 7, handover
 - Next step: the student reviews the app, publishes the repository and sends the submission email
-- Last updated: 2026-12-29
+- Last updated: 2026-12-30
 - Fable: off
 - Readiness: reviewed by Codex on 2026-12-29 (reading only); its confirmed findings were fixed
 
@@ -14,9 +14,9 @@
 | Kickoff | Approved 2026-12-17 | `docs/company/00-brief.md` |
 | Product | Approved 2026-12-17 | `spec.md` (takes the place of a PRD) |
 | Engineering Leadership | Approved 2026-12-17 | `plan.md` (includes the architecture) |
-| Design | Approved 2026-12-17 | `plan.md`, section 9 |
+| Design | Approved 2026-12-17; new page design chosen 2026-12-30 | `plan.md`, section 9; `DESIGN.md` |
 | Engineering | Built, awaiting approval | |
-| QA and security | 91 tests and 2 page tests passed; Codex review done, findings fixed | `test-results.md` |
+| QA and security | 91 tests and 5 page tests passed; Codex review done, findings fixed | `test-results.md` |
 | Handover | Awaiting approval | `README.md` |
 
 ## Decisions

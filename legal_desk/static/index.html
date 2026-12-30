@@ -4,101 +4,53 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Legal Desk</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/static/mark.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <svg class="sprite" aria-hidden="true">
-    <symbol id="i-contract" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h4"/></symbol>
-    <symbol id="i-public" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5zM5 20h14M6 9v8M10 9v8M14 9v8M18 9v8"/></symbol>
-    <symbol id="i-meeting" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M2 11L22 3L16 22L11 14ZM11 14L22 3"/></symbol>
   </svg>
-  <header>
-    <div class="wrap">
-      <div>
-        <h1>Legal Desk</h1>
-        <p>מה כתוב בהסכם התקף ומתי הפגישה הבאה, עם מקור לכל תשובה.</p>
-      </div>
-      <svg class="hero" viewBox="0 0 380 190" aria-hidden="true">
-        <path class="wire" d="M60 60C110 10 150 40 190 30S300 10 340 70M70 120c40 40 60 10 120 20"/>
-        <circle cx="24" cy="44" r="6" fill="#f5d75e"/><circle cx="352" cy="78" r="6" fill="#ff64c8"/>
-        <circle cx="196" cy="16" r="4" fill="#2a9d99"/><circle cx="366" cy="150" r="4" fill="#7b9cff"/>
-        <g class="sheet back">
-          <rect x="206" y="34" width="120" height="170" rx="6" fill="#d9d5ee"/>
-          <path class="line" d="M222 60h64M222 78h88M222 94h88M222 110h70"/>
-        </g>
-        <g class="sheet front">
-          <rect x="150" y="46" width="124" height="170" rx="6" fill="#fff"/>
-          <rect x="164" y="60" width="48" height="8" rx="4" fill="#5645d4"/>
-          <path class="line" d="M164 84h96M164 98h96M164 112h64"/>
-          <path class="signature" pathLength="1" d="M168 156c8-22 16-22 12-4s8 6 14-4 6 12 14 2 10 6 26-4"/>
-          <path class="line" d="M164 166h72"/>
-          <g class="stamp"><circle cx="252" cy="138" r="17"/><path d="M244 138l6 6 11-12"/></g>
-        </g>
-        <g class="calendar">
-          <rect x="44" y="70" width="84" height="84" rx="10" fill="#fff"/>
-          <path d="M44 92V80a10 10 0 0 1 10-10h64a10 10 0 0 1 10 10v12z" fill="#ff8a65"/>
-          <path d="M66 62v14M106 62v14" stroke="#c8c4be" stroke-width="5" stroke-linecap="round"/>
-          <g fill="#dcecfa"><rect x="56" y="102" width="14" height="12" rx="3"/><rect x="79" y="102" width="14" height="12" rx="3"/><rect x="102" y="102" width="14" height="12" rx="3"/><rect x="56" y="124" width="14" height="12" rx="3"/><rect x="102" y="124" width="14" height="12" rx="3"/></g>
-          <rect class="day" x="77" y="122" width="18" height="16" rx="4" fill="#5645d4"/>
-        </g>
-      </svg>
-    </div>
-  </header>
-
-  <main id="main" class="wrap">
-    <form id="form">
-      <fieldset class="scope">
-        <legend>היכן לחפש</legend>
-        <label><input type="radio" name="scope" value="case" checked><svg class="icon" aria-hidden="true"><use href="#i-contract"/></svg>מסמכי התיק</label>
-        <label><input type="radio" name="scope" value="public"><svg class="icon" aria-hidden="true"><use href="#i-public"/></svg>מידע ציבורי</label>
-      </fieldset>
-
-      <div class="where">
-        <div id="case-row">
-          <label for="case">תיק</label>
-          <select id="case"></select>
-        </div>
-        <p id="public-row" class="off">חיפוש במקורות הציבוריים שנאספו בלבד</p>
-      </div>
-
-      <div class="ask">
-        <label for="question">שאלה</label>
-        <textarea id="question" rows="3" maxlength="500" required></textarea>
+  <aside>
+    <header><div class="brand" dir=ltr><svg viewBox="0 0 44 44"><path d="M22 3v34M13 39h18M16 36h12M5 12l17-4 17 4M9 12 2 27h14L9 12m26 0-7 15h14l-7-15M2 27q7 9 14 0m12 0q7 9 14 0"/><circle cx="22" cy="8" r="2.5" fill="currentColor"/></svg>Legal Desk</div></header>
+    <button id="new" class="row new"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-plus"/></svg>שיחה חדשה</button>
+    <div id="case-list"><small>תיקי לקוחות</small><div id="folders"></div></div>
+    <details id="recent" open><summary>שיחות אחרונות</summary><div id="history"></div></details>
+    <footer class="row rule">סביבת הדגמה, נתונים בדויים</footer>
+  </aside>
+  <main id="main">
+    <header>
+      <nav aria-label="תחום החיפוש">
+        <label><input type="radio" name="scope" value="case" checked>מסמכי התיק</label>
+        <label><input type="radio" name="scope" value="public">מידע ציבורי</label>
+      </nav>
+      <label id="case-row" class="row tab">תיק<select id="case" aria-label="בחירת תיק"></select></label>
+      <small id="public-row" class="off">מקורות ציבוריים בלבד</small>
+    </header>
+    <div class="chat">
+      <section id="intro">
+        <h1 id="welcome"></h1>
+        <p id="guidance"></p>
+      </section>
+      <ol id="thread"></ol>
+      <details id="samples" open>
+        <summary>שאלות לדוגמה</summary>
+        <ul id="examples-case"></ul><ul id="examples-public" class="off"></ul>
+      </details>
+      <form id="form">
+        <div id="status" role="status"></div>
         <div class="send">
-          <button type="submit" id="submit">שליחת השאלה</button>
-          <div id="status" role="status"></div>
+          <textarea id="question" aria-label="שאלה" rows="1" maxlength="500" required></textarea>
+          <button id="submit" type="submit" title="שליחת השאלה" aria-label="שליחת השאלה"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-send"/></svg></button>
         </div>
-      </div>
-
-      <div class="examples">
-        <h2>שאלות לדוגמה</h2>
-        <div class="stack">
-          <ul id="examples-case"></ul>
-          <ul id="examples-public" class="off"></ul>
-        </div>
-      </div>
-    </form>
-
-    <ol id="intro">
-      <li><svg class="icon" aria-hidden="true"><use href="#i-contract"/></svg><strong>רק מהתיק שנבחר</strong><span>החיפוש לא נוגע במסמכים של תיק אחר.</span></li>
-      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><strong>הסעיף שבתוקף</strong><span>לפי חתימה ולפי מה שכתוב, לא לפי תאריך.</span></li>
-      <li><svg class="icon" aria-hidden="true"><use href="#i-meeting"/></svg><strong>הפגישה הבאה</strong><span>נקראת ממערכת התיקים בזמן השאלה.</span></li>
-    </ol>
-
-    <section id="result" hidden>
-      <h2 id="result-title" tabindex="-1"></h2>
-      <div id="notices"></div>
-      <div id="parts"></div>
-      <p id="mode"></p>
-      <h2 class="section">קטעים שנשלפו</h2>
-      <p id="retrieved-summary"></p>
-      <ol id="retrieved"></ol>
-    </section>
+        <div class="hint">התשובות מבוססות על נתוני הדגמה ואינן ייעוץ משפטי.</div>
+      </form>
+    </div>
   </main>
-
-  <footer><div class="wrap">נתוני התיקים בדויים ומשמשים לתרגול בלבד. אין באמור ייעוץ משפטי.</div></footer>
+  <article id="sources">
+    <header><span id="source-title">מקורות בתיק</span><small id="context"></small></header>
+    <div class="docs"><p id="source-question"></p><div id="retrieved-summary"></div><ol id="retrieved"></ol></div>
+  </article>
   <script src="/static/app.js"></script>
-</body>
-</html>
+</body></html>

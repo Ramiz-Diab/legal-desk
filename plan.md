@@ -62,7 +62,7 @@ legal_desk/
   meeting_server.py     # MCP server
   meeting_client.py     # MCP client
   app.py                # FastAPI
-  static/index.html  app.js  style.css
+  static/index.html  app.js  style.css  mark.svg  noto-sans-*.woff2  frank-ruhl-*.woff2
 tests/
 ```
 
@@ -145,14 +145,13 @@ Dates and version numbers are displayed but are not an input to the decision. A 
 
 ## 9. The page
 
-One right-to-left Hebrew page, from top to bottom:
+One right-to-left Hebrew page with three areas. Sizes and colors are in `DESIGN.md`.
 
-1. A choice between `מסמכי התיק` and `מידע ציבורי`, and a case selector. Switching between them does not move the form.
-2. The question box, with example questions.
-3. The answer: a contract card and a meeting card, each with its source beside it.
-4. `קטעים שנשלפו`: the retrieved passages, as a compact list. Each row shows the label in words, the document, the case ID, page and clause, and whether the passage was passed to the answer step. Selecting a row opens the full text, the reason, the version and the signature status.
+1. **Right rail:** a new conversation, the client cases, and the conversations since the page was opened.
+2. **Center:** a choice between `מסמכי התיק` and `מידע ציבורי`, and a case selector. Below them the conversation, each question with its answer: a contract part and a meeting part, each with its source. The question box stays at the bottom edge of the screen.
+3. **Left panel, `מקורות`:** the retrieved passages. Each row shows the status in words, the document, the case ID, page and clause, and whether the passage was passed to the answer step. Selecting a row opens the full text, the reason, the version and the signature status.
 
-Changing the case, the scope or the question clears the previous answer and ignores a reply that is still on its way, so an answer cannot appear under the wrong case or question.
+Questions asked one after another stay in one conversation, each answer under its own question. The left panel shows the passages of one answer at a time and names its question. `שיחה חדשה`, another case or the other scope starts an empty conversation, and a reply that is still on its way is ignored. Each case keeps its own list of conversations until the page is closed, so a conversation never mixes two cases. Every question is still answered on its own: the earlier questions are not sent to the server.
 
 ## 10. Optional Claude mode
 
@@ -228,5 +227,7 @@ The tests run against a temporary copy of the meeting data, so they never leave 
 - **MCP connection:** the server process stays open while the app runs, because starting it took about three seconds. The tool is still called, and the meeting file read, for every question. A lost connection is reopened automatically.
 - **No `.env.example`:** the app has one optional key and reads it from the environment, so the README covers it.
 - **Length of employment:** public excerpts that apply to some months of employment say so in their metadata (`months`). A question that gives the seniority gets the matching section. A question that does not gets every option.
-- **Review fixes (29.12.2026):** `periods.py` was added to compare periods in words and units. The tests in `tests/page.test.js` check that an old answer never stays under a new question.
+- **Review fixes (29.12.2026):** `periods.py` was added to compare periods in words and units. The tests in `tests/page.test.js` check that an answer appears only under its own question and in its own case.
+- **Conversations (30.12.2026):** a new question used to replace the previous answer. Questions now continue in one conversation.
+- **Page design (30.12.2026):** the page was redesigned with three areas, five text sizes and two Hebrew fonts served by the app. `DESIGN.md` describes it.
 - **Section heading:** public answers also show the heading of the quoted section, because the quote alone did not say which employees it covers.
